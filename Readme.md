@@ -1,1 +1,0 @@
-Starting of the Capstone project.

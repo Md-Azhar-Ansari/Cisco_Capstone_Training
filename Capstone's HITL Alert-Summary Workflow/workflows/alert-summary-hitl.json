@@ -1,0 +1,339 @@
+{
+  "name": "Capstone's HITL Alert-Summary Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "0b4b1ac0-7de1-4f4a-9c70-9a7d124b4421",
+      "name": "Check for Alerts",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:8000/alerts/",
+        "options": {}
+      },
+      "id": "7f2ce076-3626-420c-90d4-efcfa29ba7b6",
+      "name": "Fetch Alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const alerts = $input.all().flatMap((item) => {\n  const value = item.json;\n  if (Array.isArray(value)) return value;\n  if (Array.isArray(value.data)) return value.data;\n  return [value];\n});\n\nreturn alerts\n  .filter((alert) => !alert.resolved_by && !alert.review_status)\n  .map((alert) => ({ json: alert }));"
+      },
+      "id": "d5641664-e518-4894-8ed5-f1698a0f225f",
+      "name": "Keep Unreviewed Alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/alerts/' + $json.id + '/explain' }}",
+        "options": {}
+      },
+      "id": "d39f2011-8d83-4011-86fb-0e69f4de4a38",
+      "name": "Explain Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({ json: alert }) => ({\n  json: {\n    alert_id: alert.alert_id,\n    title: alert.title,\n    severity: alert.severity,\n    explanation: alert.explanation,\n    needs_escalation: alert.severity === 'critical',\n  },\n}));"
+      },
+      "id": "c00f9998-1cc2-4c36-8a61-8bbf46324719",
+      "name": "Score Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/reviews/",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { alert_id: $json.alert_id, title: $json.title, severity: $json.severity, explanation: $json.explanation, needs_escalation: $json.needs_escalation } }}",
+        "options": {}
+      },
+      "id": "cd45cdcb-df02-46ca-8131-b293f4c74038",
+      "name": "Create Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "minutes",
+        "options": {}
+      },
+      "id": "ebbe6377-2c2d-49b6-b61a-366eec02fea0",
+      "name": "Wait for Review Decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1400, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'http://api:8000/reviews/' + $json.id }}",
+        "options": {}
+      },
+      "id": "c1605d07-d7d0-4170-94c9-032b02b47fee",
+      "name": "Check Review Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1640, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "reject",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rejected"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "03f607cc-03b8-4447-805f-561bfe4bfab7",
+      "name": "Route Review Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1880, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/REPLACE-WITH-YOUR-URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { alert_id: $json.alert_id, alert_summary: $json.title + '\\n\\n' + $json.explanation, severity: $json.severity } }}",
+        "options": {}
+      },
+      "id": "8b2463a5-4526-474e-8ee2-6b7b5076ab35",
+      "name": "Post Approved Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2140, 180]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({ json: review }) => ({\n  json: {\n    alert_id: review.alert_id,\n    decision: review.decision,\n    rejected_at: new Date().toISOString(),\n    logged: true,\n  },\n}));"
+      },
+      "id": "f8ab6374-d913-415a-99d7-7e94d4c77176",
+      "name": "Record Rejection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2140, 420]
+    }
+  ],
+  "connections": {
+    "Check for Alerts": {
+      "main": [
+        [
+          {
+            "node": "Fetch Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Alerts": {
+      "main": [
+        [
+          {
+            "node": "Keep Unreviewed Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Unreviewed Alerts": {
+      "main": [
+        [
+          {
+            "node": "Explain Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain Alert": {
+      "main": [
+        [
+          {
+            "node": "Score Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Escalation": {
+      "main": [
+        [
+          {
+            "node": "Create Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Review": {
+      "main": [
+        [
+          {
+            "node": "Wait for Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Check Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Route Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Post Approved Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Rejection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c07219f5-610e-4baa-b077-6cf4be0d7292",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
