@@ -1,0 +1,27 @@
+{% extends 'devices/base.html' %}
+{% block title %}Overview | NetPulse{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">NETWORK OPERATIONS</p>
+        <h1>Device overview</h1>
+        <p class="subtitle">A live view of registered infrastructure across your locations.</p>
+    </div>
+    <a class="button button-primary" href="{% url 'admin:devices_device_add' %}">Add device <span aria-hidden="true">+</span></a>
+</section>
+<section class="metrics" aria-label="Device totals">
+    <article class="metric metric-total"><span class="metric-label">Total devices</span><strong>{{ totals.total }}</strong><span class="metric-note">Registered inventory</span></article>
+    <article class="metric"><span class="metric-label">Online</span><strong>{{ totals.online }}</strong><span class="metric-note"><i class="status-dot online-dot"></i> Operational</span></article>
+    <article class="metric"><span class="metric-label">Offline</span><strong>{{ totals.offline }}</strong><span class="metric-note"><i class="status-dot offline-dot"></i> Needs attention</span></article>
+    <article class="metric"><span class="metric-label">Locations</span><strong>{{ totals.locations }}</strong><span class="metric-note">Distinct sites</span></article>
+</section>
+<section class="section-heading">
+    <div><h2>Inventory</h2><p>Browse, search, and filter network devices.</p></div>
+    <a class="text-link" href="{% url 'devices:device_list' %}">View all devices <span aria-hidden="true">→</span></a>
+</section>
+<section class="workflow-note">
+    <span class="workflow-icon" aria-hidden="true">↗</span>
+    <div><strong>Manage your network inventory</strong><p>Use the inventory to search by device, location, or address. Create and edit records through Django Admin.</p></div>
+    <a href="{% url 'devices:device_list' %}">Open inventory</a>
+</section>
+{% endblock %}

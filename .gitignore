@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Virtual environments and local secrets
+.venv/
+.env
+
+# Django local database
+db.sqlite3
